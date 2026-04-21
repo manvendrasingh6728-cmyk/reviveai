@@ -1,0 +1,169 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Business {
+  id                  String   @id @default(cuid())
+  name                String
+  email               String   @unique
+  passwordHash        String
+  phone               String?
+  website             String?
+  bookingLink         String?
+  googlePlaceId       String?
+  googleAccessToken   String?
+  googleRefreshToken  String?
+  stripeCustomerId    String?
+  subscriptionId      String?
+  subscriptionTier    String   @default("free")
+  subscriptionStatus  String   @default("inactive")
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  customers            Customer[]
+  agentSettings        AgentSettings?
+  agentLogs            AgentLog[]
+  reviews              GoogleReview[]
+  smsLogs              SMSLog[]
+  inboxMessages        InboxMessage[]
+  callLogs             CallLog[]
+  receptionistSettings ReceptionistSettings?
+}
+
+model Customer {
+  id          String    @id @default(cuid())
+  businessId  String
+  name        String
+  phone       String
+  email       String?
+  lastVisit   DateTime?
+  totalVisits Int       @default(0)
+  tags        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  smsLogs  SMSLog[]
+
+  @@unique([businessId, phone])
+}
+
+model AgentSettings {
+  id         String  @id @default(cuid())
+  businessId String  @unique
+
+  reviewAgentEnabled  Boolean @default(true)
+  reviewGoogleLink    String?
+  reviewMessage       String  @default("Hi {name}! Thank you for visiting {business}. We'd love to hear your feedback — would you mind leaving us a quick Google review? {link} It means the world to us!")
+  reviewFollowUpMsg   String  @default("Hi {name}, just a friendly reminder — your Google review would really help us! {link} Thank you so much 🙏")
+
+  winbackAgentEnabled Boolean @default(true)
+  winback30Message    String  @default("Hey {name}! We've missed you at {business}. It's been a month — come back and enjoy 10% off your next visit! Book at {link}")
+  winback60Message    String  @default("Hi {name}! It's been 2 months since we've seen you at {business}. We'd love to welcome you back with 15% off! {link}")
+  winback90Message    String  @default("Hi {name}, we really miss you at {business}! It's been 3 months — come back for a special 20% off. {link}")
+
+  rebookAgentEnabled  Boolean @default(true)
+  rebookMessage       String  @default("Thanks for visiting {business} today, {name}! Ready to book your next appointment? It only takes a minute 📅 {link}")
+
+  reputationMonitorEnabled Boolean @default(true)
+  alertEmail               String?
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model SMSLog {
+  id          String   @id @default(cuid())
+  businessId  String
+  customerId  String
+  messageType String
+  message     String
+  status      String   @default("sent")
+  twilioSid   String?
+  sentAt      DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+model AgentLog {
+  id         String   @id @default(cuid())
+  businessId String
+  agentType  String
+  customerId String?
+  action     String
+  status     String   @default("success")
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model GoogleReview {
+  id          String   @id @default(cuid())
+  businessId  String
+  reviewId    String   @unique
+  authorName  String
+  rating      Int
+  text        String?
+  publishedAt DateTime
+  alertSent   Boolean  @default(false)
+  aiResponse  String?
+  createdAt   DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+// ─── Feature: Missed Call Text Back + Two-Way SMS Inbox ──────────────────────
+
+model InboxMessage {
+  id          String   @id @default(cuid())
+  businessId  String
+  fromPhone   String
+  toPhone     String
+  body        String
+  direction   String
+  type        String
+  read        Boolean  @default(false)
+  twilioSid   String?
+  createdAt   DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+// ─── Feature: AI Receptionist ────────────────────────────────────────────────
+
+model CallLog {
+  id                String   @id @default(cuid())
+  businessId        String
+  callerPhone       String
+  callSid           String   @unique
+  duration          Int?
+  status            String   @default("answered")
+  transcript        String?
+  summary           String?
+  appointmentBooked Boolean  @default(false)
+  transcriptSent    Boolean  @default(false)
+  createdAt         DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
+
+model ReceptionistSettings {
+  id                String  @id @default(cuid())
+  businessId        String  @unique
+  twilioNumber      String?
+  enabled           Boolean @default(false)
+  greeting          String  @default("Thank you for calling {business}! How can I help you today?")
+  businessHours     String?
+  faqs              String?
+  afterHoursMsg     String  @default("Thanks for calling! We're currently closed. Please leave a message and we'll get back to you soon.")
+  missedCallEnabled Boolean @default(true)
+  missedCallMessage String  @default("Hi! Sorry we missed your call from {business}. How can we help? Just reply to this text and we'll get back to you shortly 😊")
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+}
